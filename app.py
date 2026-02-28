@@ -9,6 +9,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+# Try to load environment variables from .env.local
+try:
+    from dotenv import load_dotenv
+    load_dotenv(".env.local")
+except ImportError:
+    pass  # dotenv is optional, environment variables can be set manually
+
 # =========================
 # FastAPI + CORS
 # =========================
@@ -100,6 +107,8 @@ BEHAVIOUR RULES:
 # =========================
 # Stateful session store
 # =========================
+# NOTE: Sessions are stored in-memory and will be lost on server restart.
+# For production, consider using Redis or a database for persistence.
 
 conversations: Dict[str, List[Dict[str, str]]] = {}
 
@@ -125,10 +134,9 @@ async def health():
 
 @app.post("/itinerary-chat", response_model=ChatResponse)
 async def itinerary_chat(req: ChatRequest):
-    api_key = os.environ.get("OPENROUTER_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY not set")
-
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    demo_mode = os.environ.get("DEMO_MODE", "false").lower() == "true"
+    
     # Create or reuse session
     session_id = req.session_id
     if not session_id or session_id not in conversations:
@@ -138,12 +146,81 @@ async def itinerary_chat(req: ChatRequest):
     # Append user message
     conversations[session_id].append({"role": "user", "content": req.message})
 
+    # Demo mode - return mock itinerary
+    if demo_mode or not api_key:
+        mock_reply = {
+            "trip_summary": {
+                "origin_city": "New York",
+                "destination_city": "Paris",
+                "start_date": "2025-04-01",
+                "duration_days": 5,
+                "group_type": "couple",
+                "budget_level": "medium",
+                "interests": ["culture", "food", "history"],
+                "pace": "balanced"
+            },
+            "flights": {
+                "needed": True,
+                "from": "JFK",
+                "to": "CDG",
+                "depart_date": "2025-04-01",
+                "return_date": "2025-04-06",
+                "search_link": "https://www.google.com/search?q=flights+from+JFK+to+CDG+on+2025-04-01"
+            },
+            "hotels": {
+                "checkin": "2025-04-01",
+                "checkout": "2025-04-06",
+                "budget_level": "medium",
+                "area_recommendation": "Marais or Latin Quarter",
+                "search_link": "https://www.booking.com/searchresults.html?ss=Paris&checkin=2025-04-01&checkout=2025-04-06"
+            },
+            "days": [
+                {
+                    "day": 1,
+                    "title": "Arrival & Eiffel Tower",
+                    "overview": "Arrive in Paris and explore the iconic Eiffel Tower.",
+                    "segments": [
+                        {
+                            "time_of_day": "morning",
+                            "place_name": "Charles de Gaulle Airport",
+                            "description": "Arrive and take RER train to city center",
+                            "notes": "Takes about 30 minutes"
+                        },
+                        {
+                            "time_of_day": "afternoon",
+                            "place_name": "Eiffel Tower",
+                            "description": "Visit the iconic Eiffel Tower",
+                            "notes": "Book tickets online to skip lines"
+                        },
+                        {
+                            "time_of_day": "evening",
+                            "place_name": "Seine River Cruise",
+                            "description": "Romantic evening cruise along the Seine",
+                            "notes": "Dinner cruises available"
+                        }
+                    ],
+                    "activities_links": [
+                        {
+                            "label": "Paris tours",
+                            "platform": "Viator",
+                            "url": "https://www.viator.com/searchResults/all?text=paris+tours"
+                        }
+                    ]
+                }
+            ]
+        }
+        
+        reply_text = f"(DEMO MODE) Here's a sample itinerary:\n\n{str(mock_reply)}"
+        conversations[session_id].append({"role": "assistant", "content": reply_text})
+        return ChatResponse(session_id=session_id, reply=reply_text)
+
+    # Production mode - use OpenRouter API
     # Build messages
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(conversations[session_id])
 
     payload = {
-        "model": "openai/gpt-4o-mini",  # change to any OpenRouter model you like
+        "model": "openai/gpt-4o-mini",
         "messages": messages,
     }
 
@@ -151,7 +228,7 @@ async def itinerary_chat(req: ChatRequest):
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "HTTP-Referer": "http://localhost:8000",
-        "X-Title": "Itinerary Agent Stateful",
+        "X-Title": "Itinerary Planner",
     }
 
     try:
@@ -161,22 +238,36 @@ async def itinerary_chat(req: ChatRequest):
             json=payload,
             timeout=60,
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error calling OpenRouter: {e}")
-
-    if resp.status_code != 200:
+    except requests.exceptions.Timeout:
         raise HTTPException(
-            status_code=resp.status_code,
-            detail=f"OpenRouter error: {resp.text}",
+            status_code=504,
+            detail="OpenRouter API request timed out. Please try again.",
+        )
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to connect to OpenRouter API: {str(e)}",
         )
 
-    data = resp.json()
+    if resp.status_code != 200:
+        error_detail = resp.text
+        try:
+            error_json = resp.json()
+            error_detail = error_json.get("error", {}).get("message", error_detail)
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=resp.status_code,
+            detail=f"OpenRouter API error: {error_detail}",
+        )
+
     try:
+        data = resp.json()
         reply_text = data["choices"][0]["message"]["content"]
-    except Exception:
+    except (KeyError, IndexError, ValueError) as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Unexpected OpenRouter response format: {data}",
+            detail=f"Unexpected OpenRouter response format: {str(e)}",
         )
 
     conversations[session_id].append({"role": "assistant", "content": reply_text})
