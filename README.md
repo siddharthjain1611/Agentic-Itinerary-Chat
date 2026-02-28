@@ -1,23 +1,21 @@
-# Welcome to your Lovable project
+# Agentic Itinerary Chat
 
-## Project info
+An **AI-powered Travel Itinerary Planner** that helps users plan trips through conversational chat with an intelligent agent.
 
-**URL**: https://lovable.dev/projects/ddbc9167-6d83-478d-b04e-731bf8eabcde
-
-## What is this project?
-
-This is an **AI-powered Travel Itinerary Planner** that helps users plan trips through conversational chat. The app features:
+## Features
 
 - **Split-panel UI**: Chat interface on the left, itinerary display on the right
 - **AI Agent**: Powered by OpenRouter API (GPT-4o-mini) to generate realistic day-by-day itineraries
 - **Smart Links**: Automatically generates search links for flights, hotels, and activities
 - **Session Management**: Maintains conversation history for iterative trip planning
+- **Demo Mode**: Test the UI without an API key using mock data
+- **Stateful Conversations**: Remember trip details across multiple messages
 
 ## Tech Stack
 
-- **Frontend**: React, TypeScript, Vite, shadcn/ui, Tailwind CSS
+- **Frontend**: React 18, TypeScript, Vite, shadcn/ui, Tailwind CSS
 - **Backend**: FastAPI, Python, OpenRouter API
-- **Deployment**: Lovable
+- **Deployment**: Docker-ready, can be deployed to any cloud platform
 
 ## Local Development Setup
 
@@ -116,15 +114,16 @@ Then open `http://localhost:5173` (Vite dev server) in your browser.
 
 ## How can I edit this code?
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/ddbc9167-6d83-478d-b04e-731bf8eabcde) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
 **Use your preferred IDE**
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+Clone this repo and start developing:
+
+```sh
+git clone https://github.com/siddharthjain1611/Agentic-Itinerary-Chat.git
+cd Agentic-Itinerary-Chat
+npm install
+python -m pip install -r requirements.txt
+```
 
 **Edit a file directly in GitHub**
 
@@ -144,25 +143,99 @@ If you want to work locally using your own IDE, you can clone this repo and push
 
 This project is built with:
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-- FastAPI
-- OpenRouter API
+- **Frontend**: Vite, TypeScript, React 18, shadcn-ui, Tailwind CSS
+- **Backend**: FastAPI, Python, OpenRouter API
+- **Styling**: Tailwind CSS with custom components
+- **State Management**: React hooks with TanStack Query
+- **Routing**: React Router v6
+
+## Project Structure
+
+```
+.
+├── app.py                    # FastAPI backend
+├── requirements.txt          # Python dependencies
+├── package.json             # Node dependencies
+├── start.sh / start.bat      # Startup scripts
+├── .env.example             # Environment template
+├── .env.local               # Local config (not committed)
+├── dist/                    # Built frontend
+├── src/
+│   ├── App.tsx              # Main React component
+│   ├── pages/
+│   │   ├── Index.tsx        # Main page with split panels
+│   │   └── NotFound.tsx     # 404 page
+│   └── components/
+│       ├── ChatPanel.tsx    # Chat interface & logic
+│       ├── ItineraryPanel.tsx # Itinerary display
+│       └── ui/              # shadcn/ui components
+├── README.md                # This file
+├── SETUP.md                 # Detailed setup guide
+└── .gitignore              # Git ignore rules
+```
+
+## API Endpoints
+
+### POST /itinerary-chat
+Send a message and get an itinerary response.
+
+**Request:**
+```json
+{
+  "session_id": "optional-uuid",
+  "message": "Plan a 3-day trip to Goa"
+}
+```
+
+**Response:**
+```json
+{
+  "session_id": "uuid",
+  "reply": "JSON itinerary or text response"
+}
+```
+
+### GET /health
+Health check endpoint.
+
+**Response:**
+```json
+{
+  "status": "ok"
+}
+```
 
 ## How can I deploy this project?
 
-Simply open [Lovable](https://lovable.dev/projects/ddbc9167-6d83-478d-b04e-731bf8eabcde) and click on Share -> Publish.
+### Local Deployment
 
-## Can I connect a custom domain to my Lovable project?
+```sh
+./start.sh          # macOS/Linux
+start.bat           # Windows
+```
 
-Yes, you can!
+### Docker Deployment
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+```dockerfile
+FROM python:3.9
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY . .
+CMD ["python", "app.py"]
+```
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+### Cloud Deployment
+
+Deploy to any cloud platform that supports Python and Node.js:
+- **Heroku**: `git push heroku main`
+- **Railway**: Connect your GitHub repo
+- **Render**: Connect your GitHub repo
+- **AWS/GCP/Azure**: Use their container services
+
+Set environment variables:
+- `OPENROUTER_API_KEY`: Your OpenRouter API key
+- `DEMO_MODE`: Set to `false` for production
 
 ## Troubleshooting
 
@@ -191,3 +264,26 @@ Run `npm run build` to build the frontend before starting the backend.
 ## Notes on Session Management
 
 Currently, sessions are stored in-memory and will be lost if the server restarts. For production use, consider implementing persistent storage using Redis or a database.
+
+## Contributing
+
+Contributions are welcome! Please feel free to submit a Pull Request.
+
+## License
+
+This project is open source and available under the MIT License.
+
+## Support
+
+For issues, questions, or suggestions, please open an issue on GitHub.
+
+## Roadmap
+
+- [ ] Persistent session storage (Redis/Database)
+- [ ] User authentication
+- [ ] Trip sharing and collaboration
+- [ ] Multiple language support
+- [ ] Mobile app
+- [ ] Integration with booking APIs
+- [ ] Advanced filtering and preferences
+
