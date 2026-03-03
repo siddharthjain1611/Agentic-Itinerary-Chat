@@ -1,5 +1,6 @@
 import os
 import uuid
+import json
 import requests
 from typing import Dict, List, Optional
 
@@ -210,7 +211,7 @@ async def itinerary_chat(req: ChatRequest):
             ]
         }
         
-        reply_text = f"(DEMO MODE) Here's a sample itinerary:\n\n{str(mock_reply)}"
+        reply_text = json.dumps(mock_reply)
         conversations[session_id].append({"role": "assistant", "content": reply_text})
         return ChatResponse(session_id=session_id, reply=reply_text)
 
