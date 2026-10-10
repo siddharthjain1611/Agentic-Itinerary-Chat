@@ -1,22 +1,17 @@
-import { useState } from "react";
 import { ChatPanel } from "@/components/ChatPanel";
-import { ItineraryPanel } from "@/components/ItineraryPanel";
-import type { NormalizedItinerary } from "@/components/ChatPanel";
 
+/**
+ * Layout only.
+ *
+ * ChatPanel owns the conversation *and* the itinerary state, and renders the
+ * itinerary column itself. Index deliberately does not hold a second copy:
+ * doing so previously rendered the plan twice (once here, once inside
+ * ChatPanel) because both panels read from separate state.
+ */
 const Index = () => {
-  const [itinerary, setItinerary] = useState<NormalizedItinerary | null>(null);
-
   return (
-    <div className="h-screen flex flex-col md:flex-row bg-background">
-      {/* Chat Panel */}
-      <div className="md:w-1/2 h-1/2 md:h-full border-b md:border-b-0 md:border-r border-border">
-        <ChatPanel onItineraryUpdate={setItinerary} />
-      </div>
-
-      {/* Itinerary Panel */}
-      <div className="md:w-1/2 h-1/2 md:h-full">
-        <ItineraryPanel itinerary={itinerary} />
-      </div>
+    <div className="h-screen w-full bg-background">
+      <ChatPanel />
     </div>
   );
 };

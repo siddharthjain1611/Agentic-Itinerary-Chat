@@ -1,0 +1,203 @@
+{
+  "generated_at": "2026-10-10T18:11:19+00:00",
+  "mean_total": 0.9309,
+  "passed": 5,
+  "total_cases": 5,
+  "reports": [
+    {
+      "case_id": "tokyo-family-3d",
+      "case_name": "Tokyo family, 3 days, culture+food",
+      "total": 0.97,
+      "dimensions": {
+        "grounding": {
+          "score": 1.0,
+          "notes": [
+            "8/8 activities cite a known source",
+            "mean credibility 0.87"
+          ]
+        },
+        "transparency": {
+          "score": 1.0,
+          "notes": [
+            "reasoning 100%, pros 100%, cons 100%, persona-specific 100%"
+          ]
+        },
+        "feasibility": {
+          "score": 1.0,
+          "notes": [
+            "3/3 days within pace budget"
+          ]
+        },
+        "relevance": {
+          "score": 1.0,
+          "notes": [
+            "8/8 activities match a declared interest"
+          ]
+        },
+        "coverage": {
+          "score": 0.8,
+          "notes": [
+            "hidden gems present"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "case_id": "tokyo-couple-2d",
+      "case_name": "Tokyo couple, 2 days, no repeats",
+      "total": 0.9778,
+      "dimensions": {
+        "grounding": {
+          "score": 0.9111,
+          "notes": [
+            "6/6 activities cite a known source",
+            "mean credibility 0.77"
+          ]
+        },
+        "transparency": {
+          "score": 1.0,
+          "notes": [
+            "reasoning 100%, pros 100%, cons 100%, persona-specific 100%"
+          ]
+        },
+        "feasibility": {
+          "score": 1.0,
+          "notes": [
+            "2/2 days within pace budget"
+          ]
+        },
+        "relevance": {
+          "score": 1.0,
+          "notes": [
+            "6/6 activities match a declared interest"
+          ]
+        },
+        "coverage": {
+          "score": 1.0,
+          "notes": [
+            "all coverage fields present"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "case_id": "paris-solo-art-2d",
+      "case_name": "Paris solo, art focus, relaxed",
+      "total": 1.0,
+      "dimensions": {
+        "grounding": {
+          "score": 1.0,
+          "notes": [
+            "4/4 activities cite a known source",
+            "mean credibility 0.89"
+          ]
+        },
+        "transparency": {
+          "score": 1.0,
+          "notes": [
+            "reasoning 100%, pros 100%, cons 100%, persona-specific 100%"
+          ]
+        },
+        "feasibility": {
+          "score": 1.0,
+          "notes": [
+            "2/2 days within pace budget"
+          ]
+        },
+        "relevance": {
+          "score": 1.0,
+          "notes": [
+            "4/4 activities match a declared interest"
+          ]
+        },
+        "coverage": {
+          "score": 1.0,
+          "notes": [
+            "all coverage fields present"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "case_id": "paris-family-indoor",
+      "case_name": "Paris family, art, prefers indoor",
+      "total": 0.87,
+      "dimensions": {
+        "grounding": {
+          "score": 1.0,
+          "notes": [
+            "6/6 activities cite a known source",
+            "mean credibility 0.85"
+          ]
+        },
+        "transparency": {
+          "score": 0.85,
+          "notes": [
+            "reasoning 100%, pros 100%, cons 100%, persona-specific 50%"
+          ]
+        },
+        "feasibility": {
+          "score": 1.0,
+          "notes": [
+            "2/2 days within pace budget"
+          ]
+        },
+        "relevance": {
+          "score": 0.5,
+          "notes": [
+            "3/6 activities match a declared interest"
+          ]
+        },
+        "coverage": {
+          "score": 1.0,
+          "notes": [
+            "all coverage fields present"
+          ]
+        }
+      },
+      "failures": []
+    },
+    {
+      "case_id": "tokyo-budget-solo",
+      "case_name": "Tokyo solo, low budget, food focus",
+      "total": 0.8367,
+      "dimensions": {
+        "grounding": {
+          "score": 0.8667,
+          "notes": [
+            "4/4 activities cite a known source",
+            "mean credibility 0.67"
+          ]
+        },
+        "transparency": {
+          "score": 0.85,
+          "notes": [
+            "reasoning 100%, pros 100%, cons 100%, persona-specific 50%"
+          ]
+        },
+        "feasibility": {
+          "score": 1.0,
+          "notes": [
+            "2/2 days within pace budget"
+          ]
+        },
+        "relevance": {
+          "score": 0.5,
+          "notes": [
+            "2/4 activities match a declared interest"
+          ]
+        },
+        "coverage": {
+          "score": 1.0,
+          "notes": [
+            "all coverage fields present"
+          ]
+        }
+      },
+      "failures": []
+    }
+  ]
+}

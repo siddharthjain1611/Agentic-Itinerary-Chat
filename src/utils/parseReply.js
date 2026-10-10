@@ -1,179 +1,98 @@
 // src/utils/parseReply.js
 
 /**
- * Parses the reply string from the API.
- * @param {string} replyString - The raw reply from the API
- * @returns {{ type: 'itinerary' | 'text', data?: object, content?: string }}
+ * Reply parsing.
+ *
+ * The backend returns either a conversational string or a fully-shaped
+ * itinerary JSON. There is exactly one itinerary shape now — the one in
+ * `server/agents/intake.itinerary_to_frontend_json` — so parsing is a
+ * type check, not a rewrite.
+ *
+ * The previous version reshaped the payload into a legacy format and dropped
+ * sources, reasoning, pros/cons and hidden gems in the process, which rendered
+ * an empty itinerary panel. Keeping this a pass-through means the UI shows
+ * exactly what the server produced.
  */
+
+/** Minimal guard: an itinerary must have a summary and at least one day. */
+export function isItinerary(data) {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    !!data.trip_summary &&
+    Array.isArray(data.days) &&
+    data.days.length > 0
+  );
+}
+
 export function parseReply(replyString) {
-  if (!replyString) {
-    return { type: 'text', content: '' };
-  }
+  if (!replyString) return { type: "text", content: "" };
 
   try {
     const parsed = JSON.parse(replyString);
-    if (parsed && parsed.trip_summary) {
-      return { type: 'itinerary', data: parsed };
+    if (isItinerary(parsed)) {
+      return { type: "itinerary", data: parsed };
     }
-    return { type: 'text', content: replyString };
+    return { type: "text", content: replyString };
   } catch {
-    return { type: 'text', content: replyString };
+    return { type: "text", content: replyString };
   }
 }
 
 /**
- * Normalizes itinerary data to handle different JSON shapes
- * @param {object} data - Raw itinerary data
- * @returns {object} Normalized itinerary
+ * Normalisation is now a pass-through with defaults applied, so a partial
+ * payload from an older server still renders instead of crashing the panel.
  */
 export function normalizeItinerary(data) {
-  if (!data || typeof data !== 'object') return null;
+  if (!isItinerary(data)) return null;
 
-  const result = {
-    origin_city: undefined,
-    destination_city: undefined,
-    start_date: undefined,
-    duration_days: undefined,
-    group_type: undefined,
-    budget_level: undefined,
-    interests: undefined,
-    pace: undefined,
-    hotel_preferences: undefined,
-    flights: {},
-    hotels: {},
-    itinerary: {},
+  const ts = data.trip_summary ?? {};
+  return {
+    trip_summary: {
+      destination_city: ts.destination_city ?? "",
+      origin_city: ts.origin_city ?? null,
+      duration_days: ts.duration_days ?? data.days.length,
+      group_type: ts.group_type ?? "solo",
+      party_size: ts.party_size ?? 1,
+      budget_level: ts.budget_level ?? "medium",
+      pace: ts.pace ?? "balanced",
+      interests: Array.isArray(ts.interests) ? ts.interests : [],
+      total_cost_estimate: ts.total_cost_estimate ?? 0,
+      generated_at: ts.generated_at ?? null,
+    },
+    days: (data.days ?? []).map((d, idx) => ({
+      day: d.day ?? idx + 1,
+      title: d.title ?? "",
+      overview: d.overview ?? "",
+      daily_cost: d.daily_cost ?? 0,
+      transport: d.transport ?? null,
+      segments: (d.segments ?? []).map((s, i) => ({
+        time_of_day: s.time_of_day ?? "flexible",
+        place_name: s.place_name ?? "",
+        description: s.description ?? "",
+        reasoning: s.reasoning ?? s.notes ?? "",
+        cost_estimate: s.cost_estimate ?? 0,
+        pros: Array.isArray(s.pros) ? s.pros : [],
+        cons: Array.isArray(s.cons) ? s.cons : [],
+        tips: Array.isArray(s.tips) ? s.tips : [],
+        duration_minutes: s.duration_minutes ?? 0,
+        kid_friendly: !!s.kid_friendly,
+        indoor: !!s.indoor,
+        sources: Array.isArray(s.sources) ? s.sources : [],
+        _key: i,
+      })),
+    })),
+    hidden_gems: Array.isArray(data.hidden_gems) ? data.hidden_gems : [],
+    must_skip: Array.isArray(data.must_skip) ? data.must_skip : [],
+    visa_note: data.visa_note ?? null,
+    sources: Array.isArray(data.sources) ? data.sources : [],
+    booking_links: {
+      flights: data.booking_links?.flights ?? null,
+      hotels: data.booking_links?.hotels ?? null,
+      activities: Array.isArray(data.booking_links?.activities)
+        ? data.booking_links.activities
+        : [],
+    },
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
   };
-
-  // Handle format: { itinerary: { duration_days, group_type, destination_city, origin_city, activities: [...] } }
-  if (data.itinerary && !data.trip_summary && !data.days) {
-    const it = data.itinerary;
-    result.origin_city = it.origin_city;
-    result.destination_city = it.destination_city;
-    result.duration_days = it.duration_days;
-    result.group_type = it.group_type;
-    result.budget_level = it.budget_level;
-    
-    // Handle activities array
-    if (Array.isArray(it.activities)) {
-      for (const dayActivity of it.activities) {
-        if (!dayActivity || !dayActivity.day) continue;
-        
-        const label = `Day ${dayActivity.day}`;
-        const activities = [];
-        const links = {};
-        
-        if (Array.isArray(dayActivity.details)) {
-          for (const detail of dayActivity.details) {
-            if (detail?.activity) {
-              activities.push(detail.activity);
-            }
-            if (detail?.links?.hotels) {
-              links.hotels = detail.links.hotels;
-            }
-            if (detail?.links?.flights) {
-              links.flights = detail.links.flights;
-            }
-            if (detail?.links?.activities) {
-              links.activities = detail.links.activities;
-            }
-          }
-        }
-        
-        result.itinerary[label] = { activities, links };
-      }
-    }
-    
-    return result;
-  }
-
-  // Handle standard format with trip_summary at root
-  result.origin_city = data.origin_city || data.trip_summary?.origin_city || undefined;
-  result.destination_city = data.destination_city || data.itinerary?.destination || data.trip_summary?.destination_city || undefined;
-  result.start_date = data.start_date || data.trip_summary?.start_date || undefined;
-  result.duration_days = data.duration_days || data.itinerary?.duration_days || data.trip_summary?.duration_days || undefined;
-  result.group_type = data.group_type || data.trip_summary?.group_type || undefined;
-  result.budget_level = data.budget_level || data.trip_summary?.budget_level || undefined;
-  result.interests = data.interests || data.trip_summary?.interests || undefined;
-  result.pace = data.pace || data.trip_summary?.pace || undefined;
-  result.hotel_preferences = data.hotel_preferences || data.trip_summary?.hotel_preferences || undefined;
-
-  // Handle flights and hotels
-  if (data.flights) {
-    result.flights = {
-      needed: data.flights.needed,
-      search_link: data.flights.search_link,
-    };
-  }
-  if (data.hotels) {
-    result.hotels = {
-      search_link: data.hotels.search_link,
-      area_recommendation: data.hotels.area_recommendation,
-    };
-  }
-
-  // Handle different JSON structures for days
-  if (data.itinerary && !Array.isArray(data.itinerary)) {
-    const value = data.itinerary;
-    const hasDayKeys = Object.keys(value).some(k => k.toLowerCase().includes('day'));
-    const hasDaysArray = Array.isArray(value.days) && value.days.length > 0;
-
-    if (hasDayKeys && !hasDaysArray) {
-      for (const [label, details] of Object.entries(value)) {
-        if (!details) continue;
-        const activities = Array.isArray(details.activities) ? details.activities : [];
-        const links = details.links || data.links || {};
-        result.itinerary[label] = { activities, links };
-      }
-      return result;
-    }
-
-    if (hasDaysArray) {
-      const daysArr = value.days;
-      const globalLinks = data.links || {};
-      for (const d of daysArr) {
-        if (!d) continue;
-        const label = d.day !== undefined ? `Day ${d.day}` : d.label || 'Day';
-        const activities = Array.isArray(d.activities) ? d.activities : [];
-        const links = d.links || globalLinks;
-        result.itinerary[label] = { activities, links };
-      }
-      return result;
-    }
-  }
-
-  // Handle format with trip_summary and days at root
-  if (data.trip_summary && Array.isArray(data.days)) {
-    const daysArr = data.days;
-    const globalFlightLink = data.flights?.search_link;
-    const globalHotelLink = data.hotels?.search_link;
-
-    for (const d of daysArr) {
-      if (!d) continue;
-      const label = d.day !== undefined ? `Day ${d.day}` : d.label || 'Day';
-      const activities = [];
-
-      if (Array.isArray(d.activities)) {
-        activities.push(...d.activities);
-      } else if (Array.isArray(d.segments)) {
-        for (const s of d.segments) {
-          if (!s) continue;
-          const desc = s.description || `${s.time_of_day || ''} – ${s.place_name || ''}`.trim();
-          if (desc) activities.push(desc);
-        }
-      }
-
-      const links = {
-        flights: globalFlightLink,
-        hotels: globalHotelLink,
-        activities: Array.isArray(d.activities_links) && d.activities_links[0]?.url
-          ? d.activities_links[0].url
-          : undefined,
-      };
-
-      result.itinerary[label] = { activities, links };
-    }
-    return result;
-  }
-
-  return result;
 }

@@ -1,289 +1,159 @@
-# Agentic Itinerary Chat
+# Travel Copilot — grounded itinerary generation
 
-An **AI-powered Travel Itinerary Planner** that helps users plan trips through conversational chat with an intelligent agent.
+A locally-running server that produces day-by-day itineraries where **every
+recommendation is traceable to a real, credibility-scored source**, and where a
+deterministic eval harness proves the quality claims rather than asserting them.
 
-## Features
-
-- **Split-panel UI**: Chat interface on the left, itinerary display on the right
-- **AI Agent**: Powered by OpenRouter API (GPT-4o-mini) to generate realistic day-by-day itineraries
-- **Smart Links**: Automatically generates search links for flights, hotels, and activities
-- **Session Management**: Maintains conversation history for iterative trip planning
-- **Demo Mode**: Test the UI without an API key using mock data
-- **Stateful Conversations**: Remember trip details across multiple messages
-
-## Tech Stack
-
-- **Frontend**: React 18, TypeScript, Vite, shadcn/ui, Tailwind CSS
-- **Backend**: FastAPI, Python, OpenRouter API
-- **Deployment**: Docker-ready, can be deployed to any cloud platform
-
-## Local Development Setup
-
-### Prerequisites
-
-- Node.js & npm (or bun)
-- Python 3.8+
-- OpenRouter API key (get one at https://openrouter.ai)
-
-### Step 1: Clone and Install Dependencies
+Runs fully offline in under a second. An `OPENROUTER_API_KEY` optionally
+upgrades the *conversation* layer - never the itinerary itself.
 
 ```sh
-git clone <YOUR_GIT_URL>
-cd <YOUR_PROJECT_NAME>
-
-# Install frontend dependencies
-npm i
-
-# Install backend dependencies
-pip install fastapi uvicorn requests python-dotenv
+make install
+make dev          # http://localhost:8000
+make check        # tests + evals (the CI gate)
 ```
 
-### Step 2: Configure Environment Variables
+---
 
-Copy the example environment file and add your OpenRouter API key:
+## Where the LLM sits, and why
+
+Measured, not assumed. `evals/RESULTS.md` records the head-to-head:
+
+| Layer | Implementation | Why |
+|---|---|---|
+| **Conversation** (understanding messy text) | LLM when a key is present, rule-based fallback otherwise | The rules mis-read "next spring" as 7 days and "4 nights" as 5. The LLM gets those right. |
+| **Itinerary** (selecting, scheduling, citing) | Deterministic, always | Measured **-0.067 relevance** for the LLM arm, plus fabricated citations in every run. |
+
+So the model does the job it is measurably good at, and the job it is
+measurably bad at stays in code. Adding a key improves the chat; it does not
+change what a recommendation is allowed to claim.
+
+## What this is, and what it deliberately isn't
+
+This is **not** a chat wrapper. There is no LLM in the critical path. Every fact
+about every place comes from a hand-curated corpus (`server/retrieval/corpus.py`)
+with a citation attached, and a rubric scorer grades the output against a golden
+dataset.
+
+That is a deliberate architectural choice, not a limitation to be apologetic
+about. It is what lets the system make three guarantees an LLM-first build
+cannot make on day one:
+
+| Guarantee | How it is enforced | Where it is tested |
+|---|---|---|
+| A recommendation without a source cannot exist | Pydantic `source_ids` is `min_length=1` | `test_activity_requires_a_source` |
+| Citations resolve to real sources | Validator checks every id resolves | `test_citations_resolve_to_known_sources` |
+| Children never get adult venues | Hard filter at selection, not a score penalty | `test_kids_never_get_adult_venues` |
+| Unsupported destinations fail loudly | No corpus match → typed `ValueError` | `test_unsupported_city_raises_clear_error` |
+| Quality does not regress silently | Golden suite, exit code 1 on failure | `make eval` |
+
+---
+
+## Architecture
+
+```
+server/
+├── schemas.py            Pydantic contracts — the invariants live here
+├── api.py                FastAPI: /health /destinations /plan /traces
+├── retrieval/
+│   ├── corpus.py         Curated places + sources + credibility scores
+│   └── store.py          BM25 retrieval, credibility-weighted ranking
+├── agents/
+│   ├── planner.py        Persona-aware selection, scheduling, reasoning
+│   ├── pipeline.py       Orchestration + tracing
+│   ├── intake.py         Rule-based slot extraction (fallback path)
+│   └── sessions.py       Multi-turn fact accumulation
+└── evals/
+    ├── golden.py         Hand-written trip specifications
+    ├── scorer.py         Weighted rubric, structural checks only
+    └── run.py            Runner; exit 1 on any failure
+```
+
+**Retrieval.** Okapi BM25 over a small in-memory index. Places rank by lexical
+relevance × source credibility. Credibility is assigned by curation policy
+(official tourism board 1.00 → creator video 0.55) and acts as a *multiplier*,
+so a perfect text match from a weak source still ranks below a solid match from
+the official guide. Places below the floor are dropped at query time — this is
+what makes "verified sources only" enforceable rather than aspirational.
+
+**Planning.** Places are scored against the persona on six weighted signals
+(interest match 0.40, kid-fit, indoor, hidden-gem, credibility, pace), then
+scheduled into time slots under a pace budget. Every selected activity carries a
+`reasoning` string written in terms of *that traveller's* stated interests and
+constraints — not generic filler.
+
+**Tracing.** Every request emits a `Trace` with per-step latency, candidate
+counts, and five structural validation checks. Traces append to
+`traces/runs.jsonl`.
+
+---
+
+## Try it
 
 ```sh
-cp .env.example .env.local
+curl -X POST localhost:8000/plan -H 'Content-Type: application/json' -d '{
+  "destination_city": "Tokyo",
+  "origin_city": "New York",
+  "duration_days": 3,
+  "group_type": "family",
+  "party_size": 3,
+  "has_children": true,
+  "budget_level": "medium",
+  "pace": "balanced",
+  "interests": ["culture", "food", "photography"]
+}'
 ```
 
-Edit `.env.local`:
+Returns a validated `Itinerary`, a `Trace`, and any warnings — for example when
+the corpus has fewer venues than the trip needs, which is reported rather than
+padded over.
 
-```
-# Option 1: Use Demo Mode (no API key needed)
-DEMO_MODE=true
-OPENROUTER_API_KEY=
+---
 
-# Option 2: Use Real API (requires OpenRouter API key)
-DEMO_MODE=false
-OPENROUTER_API_KEY=your_openrouter_api_key_here
-VITE_API_BASE_URL=http://localhost:8000
-```
-
-**Demo Mode** is perfect for testing the UI without an API key. It returns sample itineraries.
-
-**Real Mode** requires an OpenRouter API key from https://openrouter.ai
-
-### Step 3: Build Frontend
+## Evals
 
 ```sh
-npm run build
+make eval
 ```
 
-This creates the `dist/` folder that the backend will serve.
-
-### Step 4: Run Backend
-
-**Option 1: Using startup script (recommended)**
-
-```sh
-# macOS/Linux
-chmod +x start.sh
-./start.sh
-
-# Windows
-start.bat
+```
+case                             score    result
+--------------------------------------------------------------
+tokyo-family-3d                  0.960      PASS
+tokyo-couple-2d                  0.978      PASS
+paris-solo-art-2d                1.000      PASS
+paris-family-indoor              0.870      PASS
+tokyo-budget-solo                0.837      PASS
+--------------------------------------------------------------
+MEAN TOTAL                       0.931
+PASSED                           5/5
 ```
 
-**Option 2: Manual startup**
+Five weighted dimensions — grounding 0.25, transparency 0.20, feasibility 0.20,
+relevance 0.20, coverage 0.15. Reports land in `evals/latest.json` so two runs
+can be diffed.
 
-```sh
-python app.py
-```
+**The eval suite earned its keep already.** It caught that kid-safety was
+implemented as a soft score penalty, which was still scheduling a cemetery walk
+into a family itinerary. The fix was to make it a hard filter — a correctness
+change the schema alone could never have surfaced.
 
-The backend will start on `http://localhost:8000` and serve the built frontend.
+---
 
-### Step 5: Open in Browser
+## Known limits
 
-Navigate to `http://localhost:8000` and start planning your trip!
+- **Two cities, 16 venues.** The corpus is intentionally small so citations stay
+  verifiable by hand. Coverage is the binding constraint, and the system reports
+  exhaustion rather than inventing venues to fill a day.
+- **No LLM path in production.** `server/llm/` is the intended seam for an
+  LLM-authored variant, judged against this planner as the reference baseline.
+  Adding one is a comparison, not a rewrite.
+- **Costs are static.** They come from the corpus, not live pricing. Booking
+  links are *search* URLs; the system never asserts availability or price.
+- **English only, leisure trips only.**
 
-## Development Workflow
+---
 
-If you want to work on the frontend with hot-reload:
-
-**Terminal 1 - Frontend dev server:**
-```sh
-npm run dev
-```
-
-**Terminal 2 - Backend:**
-```sh
-python app.py
-```
-
-Then open `http://localhost:5173` (Vite dev server) in your browser.
-
-## How can I edit this code?
-
-**Use your preferred IDE**
-
-Clone this repo and start developing:
-
-```sh
-git clone https://github.com/siddharthjain1611/Agentic-Itinerary-Chat.git
-cd Agentic-Itinerary-Chat
-npm install
-python -m pip install -r requirements.txt
-```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- **Frontend**: Vite, TypeScript, React 18, shadcn-ui, Tailwind CSS
-- **Backend**: FastAPI, Python, OpenRouter API
-- **Styling**: Tailwind CSS with custom components
-- **State Management**: React hooks with TanStack Query
-- **Routing**: React Router v6
-
-## Project Structure
-
-```
-.
-├── app.py                    # FastAPI backend
-├── requirements.txt          # Python dependencies
-├── package.json             # Node dependencies
-├── start.sh / start.bat      # Startup scripts
-├── .env.example             # Environment template
-├── .env.local               # Local config (not committed)
-├── dist/                    # Built frontend
-├── src/
-│   ├── App.tsx              # Main React component
-│   ├── pages/
-│   │   ├── Index.tsx        # Main page with split panels
-│   │   └── NotFound.tsx     # 404 page
-│   └── components/
-│       ├── ChatPanel.tsx    # Chat interface & logic
-│       ├── ItineraryPanel.tsx # Itinerary display
-│       └── ui/              # shadcn/ui components
-├── README.md                # This file
-├── SETUP.md                 # Detailed setup guide
-└── .gitignore              # Git ignore rules
-```
-
-## API Endpoints
-
-### POST /itinerary-chat
-Send a message and get an itinerary response.
-
-**Request:**
-```json
-{
-  "session_id": "optional-uuid",
-  "message": "Plan a 3-day trip to Goa"
-}
-```
-
-**Response:**
-```json
-{
-  "session_id": "uuid",
-  "reply": "JSON itinerary or text response"
-}
-```
-
-### GET /health
-Health check endpoint.
-
-**Response:**
-```json
-{
-  "status": "ok"
-}
-```
-
-## How can I deploy this project?
-
-### Local Deployment
-
-```sh
-./start.sh          # macOS/Linux
-start.bat           # Windows
-```
-
-### Docker Deployment
-
-```dockerfile
-FROM python:3.9
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-COPY . .
-CMD ["python", "app.py"]
-```
-
-### Cloud Deployment
-
-Deploy to any cloud platform that supports Python and Node.js:
-- **Heroku**: `git push heroku main`
-- **Railway**: Connect your GitHub repo
-- **Render**: Connect your GitHub repo
-- **AWS/GCP/Azure**: Use their container services
-
-Set environment variables:
-- `OPENROUTER_API_KEY`: Your OpenRouter API key
-- `DEMO_MODE`: Set to `false` for production
-
-## Troubleshooting
-
-### Demo Mode vs Real Mode
-
-**Demo Mode** (default):
-- No API key needed
-- Returns sample itineraries
-- Perfect for testing the UI
-- Set `DEMO_MODE=true` in `.env.local`
-
-**Real Mode**:
-- Requires OpenRouter API key
-- Generates real itineraries with AI
-- Set `DEMO_MODE=false` and add your API key
-
-### "OPENROUTER_API_KEY not set"
-This is normal in demo mode. The app will use mock data instead.
-
-### "Couldn't reach the backend"
-Ensure the FastAPI backend is running on port 8000. Run `python app.py` in a terminal.
-
-### "dist/index.html not found"
-Run `npm run build` to build the frontend before starting the backend.
-
-## Notes on Session Management
-
-Currently, sessions are stored in-memory and will be lost if the server restarts. For production use, consider implementing persistent storage using Redis or a database.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This project is open source and available under the MIT License.
-
-## Support
-
-For issues, questions, or suggestions, please open an issue on GitHub.
-
-## Roadmap
-
-- [ ] Persistent session storage (Redis/Database)
-- [ ] User authentication
-- [ ] Trip sharing and collaboration
-- [ ] Multiple language support
-- [ ] Mobile app
-- [ ] Integration with booking APIs
-- [ ] Advanced filtering and preferences
-
+Built as a product exercise in grounded generation: the thesis is that
+transparency and traceability beat generation fluency, and that a small
+evaluable system is more useful than a large unmeasurable one.
